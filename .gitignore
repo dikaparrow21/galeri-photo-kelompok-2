@@ -47,5 +47,5 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Harus di tambahkan (private)
+# Rahasia kelompok (URL dan Kunci supabase)
 env.json
