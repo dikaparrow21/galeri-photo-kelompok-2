@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../app_info.dart';
 import '../models/photo.dart';
 import '../services/photo_service.dart';
+import 'form_photo_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -17,7 +18,7 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _searchController =
   TextEditingController();
 
-  String keyword = '';
+  String _keyword = '';
 
   @override
   void dispose() {
@@ -29,7 +30,7 @@ class _HomePageState extends State<HomePage> {
     final konfirmasi = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Hapus Foto?'),
+        title: const Text('Hapus Foto'),
         content: Text(
           'Apakah kamu yakin ingin menghapus "${photo.title}"?',
         ),
@@ -38,12 +39,8 @@ class _HomePageState extends State<HomePage> {
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Batal'),
           ),
-          ElevatedButton(
+          FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
             child: const Text('Hapus'),
           ),
         ],
@@ -66,7 +63,9 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menghapus foto: $e')),
+        SnackBar(
+          content: Text('Gagal menghapus foto: $e'),
+        ),
       );
     }
   }
@@ -75,19 +74,17 @@ class _HomePageState extends State<HomePage> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: Image.network(
               photo.imageUrl,
-              width: double.infinity,
               fit: BoxFit.cover,
               errorBuilder: (context, error, stackTrace) {
                 return const Center(
                   child: Icon(
                     Icons.broken_image,
-                    size: 45,
-                    color: Colors.grey,
+                    size: 40,
                   ),
                 );
               },
@@ -95,28 +92,40 @@ class _HomePageState extends State<HomePage> {
           ),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    photo.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Hapus foto',
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    color: Colors.red,
-                  ),
-                  onPressed: () => _hapusFoto(photo),
-                ),
-              ],
+            child: Text(
+              photo.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+              ),
             ),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: 'Edit foto',
+                icon: const Icon(Icons.edit),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          FormPhotoPage(photo: photo),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                tooltip: 'Hapus foto',
+                icon: const Icon(
+                  Icons.delete,
+                  color: Colors.red,
+                ),
+                onPressed: () => _hapusFoto(photo),
+              ),
+            ],
           ),
         ],
       ),
@@ -144,7 +153,7 @@ class _HomePageState extends State<HomePage> {
                   onPressed: () {
                     _searchController.clear();
                     setState(() {
-                      keyword = '';
+                      _keyword = '';
                     });
                   },
                 ),
@@ -154,7 +163,7 @@ class _HomePageState extends State<HomePage> {
               ),
               onChanged: (value) {
                 setState(() {
-                  keyword = value.toLowerCase();
+                  _keyword = value;
                 });
               },
             ),
@@ -183,7 +192,7 @@ class _HomePageState extends State<HomePage> {
                 final daftarFoto = semuaFoto.where((photo) {
                   return photo.title
                       .toLowerCase()
-                      .contains(keyword);
+                      .contains(_keyword.toLowerCase());
                 }).toList();
 
                 if (daftarFoto.isEmpty) {
@@ -192,24 +201,48 @@ class _HomePageState extends State<HomePage> {
                   );
                 }
 
-                return GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: daftarFoto.length,
-                  gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                    childAspectRatio: 0.85,
-                  ),
-                  itemBuilder: (context, index) {
-                    return _tampilanFoto(daftarFoto[index]);
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    final jumlahKolom =
+                    constraints.maxWidth >= 1100
+                        ? 5
+                        : constraints.maxWidth >= 700
+                        ? 4
+                        : 2;
+
+                    return GridView.builder(
+                      padding: const EdgeInsets.all(16),
+                      itemCount: daftarFoto.length,
+                      gridDelegate:
+                      SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: jumlahKolom,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 0.85,
+                      ),
+                      itemBuilder: (context, index) {
+                        return _tampilanFoto(
+                          daftarFoto[index],
+                        );
+                      },
+                    );
                   },
                 );
               },
             ),
           ),
         ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const FormPhotoPage(),
+            ),
+          );
+        },
+        child: const Icon(Icons.add),
       ),
     );
   }
