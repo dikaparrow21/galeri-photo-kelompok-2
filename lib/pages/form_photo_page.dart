@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/photo.dart';
+import '../services/services.dart';
 
 class FormPhotoPage extends StatefulWidget {
   final Photo? photo; // null = mode Tambah, terisi = mode Edit
@@ -15,14 +16,35 @@ class FormPhotoPage extends StatefulWidget {
 }
 
 class _FormPhotoPageState extends State<FormPhotoPage> {
+  final _formKey = GlobalKey<FormState>();
   final ImagePicker _picker = ImagePicker();
+
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
 
   XFile? _pickedImage;
   Uint8List? _imageBytes;
+  bool _isSaving = false;
 
   bool get _isEdit => widget.photo != null;
 
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController(text: widget.photo?.title ?? '');
+    _descriptionController =
+        TextEditingController(text: widget.photo?.description ?? '');
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
   Future<void> _pilihGambar(ImageSource source) async {
+    if (_isSaving) return;
     try {
       final picked = await _picker.pickImage(
         source: source,
@@ -43,6 +65,56 @@ class _FormPhotoPageState extends State<FormPhotoPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gagal memilih gambar: $e')),
       );
+    }
+  }
+
+  Future<void> _simpanFoto() async {
+    if (_isSaving) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    if (!_isEdit && _pickedImage == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Silakan pilih foto terlebih dahulu')),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+
+    try {
+      if (_isEdit) {
+        await photoService.updatePhoto(
+          photo: widget.photo!,
+          title: _titleController.text,
+          description: _descriptionController.text,
+          newImage: _pickedImage,
+        );
+      } else {
+        await photoService.createPhoto(
+          title: _titleController.text,
+          description: _descriptionController.text,
+          image: _pickedImage!,
+        );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isEdit ? 'Foto berhasil diperbarui' : 'Foto berhasil ditambahkan',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 
@@ -118,40 +190,94 @@ class _FormPhotoPageState extends State<FormPhotoPage> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildPreview(),
-            if (pickedImage != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                'File dipilih: ${pickedImage.name}',
-                style: Theme.of(context).textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pilihGambar(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Galeri'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _pilihGambar(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Kamera'),
-                  ),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildPreview(),
+              if (pickedImage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'File dipilih: ${pickedImage.name}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
-            ),
-          ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isSaving
+                          ? null
+                          : () => _pilihGambar(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Galeri'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isSaving
+                          ? null
+                          : () => _pilihGambar(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text('Kamera'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              TextFormField(
+                controller: _titleController,
+                enabled: !_isSaving,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Judul Foto',
+                  hintText: 'Masukkan judul foto',
+                  border: OutlineInputBorder(),
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Judul foto wajib diisi';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _descriptionController,
+                enabled: !_isSaving,
+                maxLines: 3,
+                textInputAction: TextInputAction.newline,
+                decoration: const InputDecoration(
+                  labelText: 'Deskripsi (Opsional)',
+                  hintText: 'Tambahkan catatan atau deskripsi foto',
+                  border: OutlineInputBorder(),
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _isSaving ? null : _simpanFoto,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: _isSaving
+                    ? const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+                    : Text(_isEdit ? 'Simpan Perubahan' : 'Simpan Foto'),
+              ),
+            ],
+          ),
         ),
       ),
     );
